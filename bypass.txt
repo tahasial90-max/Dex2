@@ -1,0 +1,169 @@
+-- 18+ IMAGE BE CAREFULL --
+-- SmoothBlox — Kusursuz Yuvarlatılmış & Sürüklenebilir Saf Görsel Modu
+local HttpService = game:GetService("HttpService")
+local AssetService = game:GetService("AssetService")
+local UserInputService = game:GetService("UserInputService")
+local ENDPOINT_URL = "https://pixel-to-brick-studio.lovable.app/api/public/photo/1e2c2142-d931-43ee-98ec-815dd72d7f02"
+
+local function httpFetch(url)
+	local req = (syn and syn.request) or http_request or request or (fluxus and fluxus.request)
+	if req then
+		local res = req({ Url = url, Method = "GET" })
+		if res and res.Body then return res.Body end
+	end
+	return game:HttpGet(url)
+end
+
+local B64_LOOKUP = {}
+do
+	local chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	for i = 1, #chars do B64_LOOKUP[string.byte(chars, i)] = i - 1 end
+end
+
+local function decodePixels(data)
+	local w = tonumber(data.width) or 256
+	local h = tonumber(data.height) or 256
+	local total = w * h * 4
+	local buf = buffer.create(total)
+	local raw = data.pixels
+	if data.format == "rgba8-b64" then
+		local outIdx, len, i = 0, #raw, 1
+		while i <= len and outIdx < total do
+			local a = B64_LOOKUP[string.byte(raw, i)] or 0
+			local b = B64_LOOKUP[string.byte(raw, i + 1)] or 0
+			local c = B64_LOOKUP[string.byte(raw, i + 2)]
+			local d = B64_LOOKUP[string.byte(raw, i + 3)]
+			local n = bit32.lshift(a, 18) + bit32.lshift(b, 12) + bit32.lshift(c or 0, 6) + (d or 0)
+			if outIdx < total then buffer.writeu8(buf, outIdx, bit32.band(bit32.rshift(n, 16), 255)); outIdx += 1 end
+			if c and outIdx < total then buffer.writeu8(buf, outIdx, bit32.band(bit32.rshift(n, 8), 255)); outIdx += 1 end
+			if d and outIdx < total then buffer.writeu8(buf, outIdx, bit32.band(n, 255)); outIdx += 1 end
+			i += 4
+		end
+	else
+		for px = 0, (w * h) - 1 do
+			local p = px * 8 + 1
+			buffer.writeu8(buf, px * 4, tonumber(string.sub(raw, p, p + 1), 16) or 0)
+			buffer.writeu8(buf, px * 4 + 1, tonumber(string.sub(raw, p + 2, p + 3), 16) or 0)
+			buffer.writeu8(buf, px * 4 + 2, tonumber(string.sub(raw, p + 4, p + 5), 16) or 0)
+			buffer.writeu8(buf, px * 4 + 3, tonumber(string.sub(raw, p + 6, p + 7), 16) or 255)
+		end
+	end
+	return buf, w, h
+end
+
+local raw = httpFetch(ENDPOINT_URL)
+local data = HttpService:JSONDecode(raw)
+assert(data and data.pixels, "[SmoothBlox] Geçersiz endpoint yanıtı")
+local buf, w, h = decodePixels(data)
+
+local parentGui = (gethui and gethui()) or game:GetService("CoreGui")
+local old = parentGui:FindFirstChild("SmoothBloxPureGui")
+if old then old:Destroy() end
+
+local screen = Instance.new("ScreenGui")
+screen.Name = "SmoothBloxPureGui"
+screen.ResetOnSpawn = false
+screen.Parent = parentGui
+
+local maxPx = 300
+local frameW = w >= h and maxPx or math.floor(maxPx * (w / h))
+local frameH = h >= w and maxPx or math.floor(maxPx * (h / w))
+
+-- Ana Sürüklenebilir Panel
+local panel = Instance.new("Frame")
+panel.Size = UDim2.fromOffset(frameW, frameH)
+panel.Position = UDim2.new(0.5, -frameW / 2, 0.5, -frameH / 2)
+panel.BackgroundTransparency = 1
+panel.BorderSizePixel = 0
+panel.Active = true
+panel.Parent = screen
+
+local canvas = Instance.new("Frame")
+canvas.Size = UDim2.fromScale(1, 1)
+canvas.BackgroundTransparency = 1
+canvas.BorderSizePixel = 0
+canvas.ClipsDescendants = true -- Taşan köşeleri keserek pürüzsüz yuvarlama sağlar
+canvas.Parent = panel
+
+-- Görselin ve Canvas'ın köşelerini tam yuvarlatmak için UICorner
+local canvasCorner = Instance.new("UICorner")
+canvasCorner.CornerRadius = UDim.new(0, 16)
+canvasCorner.Parent = canvas
+
+local editableOk = pcall(function()
+	local editable = AssetService:CreateEditableImage({ Size = Vector2.new(w, h) })
+	editable:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), buf)
+	local img = Instance.new("ImageLabel")
+	img.Size = UDim2.fromScale(1, 1)
+	img.BackgroundTransparency = 1
+	img.ResampleMode = Enum.ResamplerMode.Default
+	img.ImageContent = Content.fromObject(editable)
+	img.Parent = canvas
+	
+	-- ImageLabel üzerine de köşe maskesi ekliyoruz
+	local imgCorner = Instance.new("UICorner")
+	imgCorner.CornerRadius = UDim.new(0, 16)
+	imgCorner.Parent = img
+end)
+
+if not editableOk then
+	local step = math.max(1, math.ceil(math.max(w, h) / 64))
+	local gw = math.floor(w / step)
+	local gh = math.floor(h / step)
+	local cellW, cellH = 1 / gw, 1 / gh
+	for gy = 0, gh - 1 do
+		for gx = 0, gw - 1 do
+			local sx = math.min(w - 1, gx * step)
+			local sy = math.min(h - 1, gy * step)
+			local off = (sy * w + sx) * 4
+			local a = buffer.readu8(buf, off + 3) / 255
+			if a > 0.02 then
+				local px = Instance.new("Frame")
+				px.BorderSizePixel = 0
+				px.Size = UDim2.fromScale(cellW + 0.002, cellH + 0.002)
+				px.Position = UDim2.fromScale(gx * cellW, gy * cellH)
+				px.BackgroundColor3 = Color3.fromRGB(buffer.readu8(buf, off), buffer.readu8(buf, off + 1), buffer.readu8(buf, off + 2))
+				px.BackgroundTransparency = 1 - a
+				px.Parent = canvas
+			end
+		end
+		if gy % 8 == 0 then task.wait() end
+	end
+end
+
+-- Akıcı ve Bug'sız Sürükleme Sistemi
+local dragging, dragInput, dragStart, startPos
+
+panel.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = panel.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+panel.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if input == dragInput and dragging then
+		local delta = input.Position - dragStart
+		panel.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+print("[SmoothBlox] Köşeler yuvarlatıldı ve sürükleme sistemi aktif!")
