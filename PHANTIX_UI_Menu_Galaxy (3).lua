@@ -3,7 +3,7 @@
 local HEADER_ID = "rbxassetid://132075514003531"        -- Kopfstück (Zacken + Logo + Krone)
 local GALAXY_ASSET_ID = "rbxassetid://90923178598005"   -- Main-Hintergrund
 local INNER_ID = "rbxassetid://88418350516296"          -- Innenbild im Inhaltsfeld (schwarz/weiß)
-local MINI_LOGO_ID = ""                             -- ID von PHANTIX_Logo_Krone.png (Logo + Krone) für das Minimieren; leer = Kopfstück
+local MINI_LOGO_ID = "110409364396262"                             -- ID von PHANTIX_Logo_Krone.png (Logo + Krone) für das Minimieren; leer = Kopfstück
 local HEADER_RATIO = 232 / 1575                         -- Höhe/Breite des Kopfstück-PNG
 local W, H = 560, 360                                   -- Menügröße
 local HEADER_W = 600
