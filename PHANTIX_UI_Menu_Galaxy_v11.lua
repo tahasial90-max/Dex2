@@ -1,7 +1,7 @@
 -- PHANTIX UI-Menü (eigenständig, NICHT die Main-Datei)
 -- Aufbau: Hintergrund 88418350516296 (unverändert, nur im Fenster) | rundes Menü | Titel (Logo + Krone)
 local TITLE_ID = "rbxassetid://110409364396262"         -- Titel: PHANTIX_Logo_Krone.png (Logo + Krone, OHNE Zickzack). Leer = Text-Titel
-local BG_ID = "rbxassetid://88418350516296"           -- Hintergrund des ganzen Fensters (schwarz/weiß, wird eingefärbt)
+local BG_ID = "rbxassetid://74980072313771"           -- Hintergrund des ganzen Fensters (schwarz/weiß, wird eingefärbt)
 local HEADER_RATIO = 68 / 190                           -- Höhe/Breite des Titel-PNG (Logo + Krone)
 local W, H = 560, 360                                   -- Menügröße
 local HEADER_W = 250
