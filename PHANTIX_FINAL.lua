@@ -44,6 +44,10 @@ local DIM     = Color3.fromRGB(176, 180, 214)
 -- Controller). Keine GUI-Teile. Die Dashboard-Werte sind Platzhalter, die nichts zeichnen.
 -- ════════════════════════════════════════════════════════════════════════
 local SOLVER_HOOK = {}
+
+PHANTIX_SOLVER = PHANTIX_SOLVER or {}
+PHANTIX_SNIPER = PHANTIX_SNIPER or {}
+PHANTIX_ENGINE = PHANTIX_ENGINE or {}
 local PHANTIX_TECH = (function()
 local applyPowerState
 local clearPendingSniperParts
@@ -11721,11 +11725,13 @@ local bgBackdrop = new("ImageLabel", { Name = "BackgroundBackdrop", Size = UDim2
     ImageTransparency = 1, ImageColor3 = Color3.fromRGB(105, 105, 125), ScaleType = Enum.ScaleType.Crop, ZIndex = 1 }, bg)
 round(bgBackdrop, RADIUS)
 
--- ── Deko an den Seiten (v14B, hinter dem Foto) ──
+
+-- ── Deko an den Seiten (nur bei passenden BGs sichtbar) ──
+local SideDeco = new("Frame", { Name = "SideDeco", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ZIndex = 1 }, bg)
 do
     local function decoFrame(props, radius)
         props.BorderSizePixel = 0; props.ZIndex = 1
-        local f = new("Frame", props, bg)
+        local f = new("Frame", props, SideDeco)
         if radius then round(f, radius) end
         return f
     end
@@ -11758,7 +11764,10 @@ do
         end
     end
 end
-
+local function setSideDecoVisible(vis)
+    if SideDeco then SideDeco.Visible = vis == true end
+end
+setSideDecoVisible(true) -- default for initial sharp BG
 
 -- Rand: Farbverlauf in den Farben des Hintergrundbilds (ruhig, ohne Drehen)
 local border = outline(win, Color3.new(1, 1, 1), 3, 0)
@@ -12080,10 +12089,6 @@ local function toggleRow(page, y, text, accent)
         tween(track, 0.25, { BackgroundColor3 = on and accent or Color3.fromRGB(45, 40, 80) }, QUAD)
     end)
 end
-local function demoNote(page)
-    label(page, { Position = UDim2.fromOffset(16, CONTENT_H - 24), Size = UDim2.new(1, -32, 0, 16), TextSize = 10,
-        TextColor3 = Color3.fromRGB(135, 138, 175), Text = "Design-Vorschau – noch nicht mit den Funktionen verbunden" })
-end
 local function shake(obj)
     local p = obj.Position
     task.spawn(function()
@@ -12096,78 +12101,396 @@ local function shake(obj)
 end
 
 local bgStatusLabel
-local builders = {}
-builders.Redeem = function(page, accent)
-    pageHeader(page, "Redeem", accent, "Code eingeben und einlösen")
-    local c = card(page, 76, 56)
-    local box = new("TextBox", { Name = "CodeBox", Position = UDim2.fromOffset(10, 10), Size = UDim2.new(1, -128, 0, 36),
-        BackgroundColor3 = Color3.fromRGB(9, 10, 30), TextSize = 14, TextColor3 = TEXT, PlaceholderText = "Code eingeben…",
-        PlaceholderColor3 = Color3.fromRGB(125, 128, 165), Text = "", ClearTextOnFocus = false, ZIndex = 7 }, c)
-    typo(box, "Medium")
-    round(box, 18); outline(box, accent, 1.5, 0.5)
-    local r = card(page, 142, 44)
-    local result = label(r, { Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -32, 1, 0), TextSize = 12, TextColor3 = DIM, Text = "Ergebnis erscheint hier." })
-    gradButton(c, "RedeemGo", "Redeem", CONTENT_W - 28 - 106, 10, 96, 36, ART_A, ART_C, function()
-        if box.Text == "" then
-            shake(box); result.Text = "Bitte zuerst einen Code eingeben."; result.TextColor3 = Color3.fromRGB(255, 110, 130)
+
+
+-- ── Hintergrund-Auswahl (vor Page-Buildern) ──
+-- ── Hintergrund-Auswahl: kleine Kacheln, Antippen wechselt den Hintergrund ──
+local BG_CHOICES = {
+    -- only assets that exist in the supplied UI files and load cleanly
+    { "7498", "rbxassetid://74980072313771", true },   -- sharp + sides (deco on)
+    { "8841", "rbxassetid://88418350516296", false },  -- full photo (deco off)
+    { "9092", "rbxassetid://90923178598005", false },  -- galaxy (deco off)
+    { "Nebula", nil, true },                           -- procedural (deco on)
+}
+local bgSelected = nil
+local function setBackground(choice, tileStroke)
+    if bgSelected then bgSelected.Transparency = 0.8 end
+    bgSelected = tileStroke
+    if tileStroke then tween(tileStroke, 0.3, { Transparency = 0 }, QUAD) end
+    local id = choice and choice[2] or nil
+    local useDeco = choice and choice[3] == true
+    setSideDecoVisible(useDeco)
+    if not id then
+        -- procedural Nebula: hide photo, keep deco/gradient
+        tween(bgImage, 0.5, { ImageTransparency = 1 }, QUAD)
+        if bgBackdrop then tween(bgBackdrop, 0.5, { ImageTransparency = 1 }, QUAD) end
+        return
+    end
+    tween(bgImage, 0.35, { ImageTransparency = 1 }, QUAD)
+    if bgBackdrop then tween(bgBackdrop, 0.35, { ImageTransparency = 1 }, QUAD) end
+    task.delay(0.4, function()
+        loadImage(bgImage, id, "Hintergrund", function(ok)
+            if ok and bgImage.Parent then
+                tween(bgImage, 0.9, { ImageTransparency = ART_TRANSPARENCY }, QUAD)
+                if bgBackdrop then
+                    bgBackdrop.Image = bgImage.Image
+                    tween(bgBackdrop, 0.9, { ImageTransparency = 0.12 }, QUAD)
+                end
+            end
+        end)
+    end)
+end
+local function addBgTiles(page)
+    -- decorated frame for BG picker
+    local frame = new("Frame", {
+        Name = "BgPickerFrame",
+        Position = UDim2.fromOffset(14, 72),
+        Size = UDim2.new(1, -28, 0, 150),
+        BackgroundColor3 = Color3.fromRGB(9, 8, 22),
+        BackgroundTransparency = 0.15,
+        ClipsDescendants = true,
+        ZIndex = 5
+    }, page)
+    round(frame, 14)
+    outline(frame, ART_A, 1.5, 0.35)
+    gradient(frame, Color3.fromRGB(20, 14, 40), Color3.fromRGB(8, 10, 28), 90)
+
+    label(frame, {
+        Position = UDim2.fromOffset(12, 6),
+        Size = UDim2.new(1, -24, 0, 16),
+        TextSize = 12,
+        TextColor3 = DIM,
+        Text = "Hintergrund wählen (scrollen)"
+    })
+
+    local scroll = new("ScrollingFrame", {
+        Name = "BgScroll",
+        Position = UDim2.fromOffset(8, 26),
+        Size = UDim2.new(1, -16, 1, -34),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = ART_B,
+        CanvasSize = UDim2.fromOffset(0, 0),
+        ZIndex = 6
+    }, frame)
+    local lay = new("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        Padding = UDim.new(0, 10),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        VerticalAlignment = Enum.VerticalAlignment.Center
+    }, scroll)
+    local pad = new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingTop = UDim.new(0, 4) }, scroll)
+
+    for i, choice in ipairs(BG_CHOICES) do
+        local tile = new("Frame", {
+            Name = "BgTile_" .. tostring(choice[1]),
+            Size = UDim2.fromOffset(72, 52),
+            BackgroundColor3 = Color3.fromRGB(9, 10, 30),
+            ClipsDescendants = true,
+            LayoutOrder = i,
+            ZIndex = 6
+        }, scroll)
+        round(tile, 12)
+        local tstroke = outline(tile, Color3.new(1, 1, 1), 2, 0.75)
+        if choice[2] then
+            local thumb = new("ImageLabel", {
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundTransparency = 1,
+                ScaleType = Enum.ScaleType.Crop,
+                ImageTransparency = 0.12,
+                ZIndex = 6,
+                Image = ""
+            }, tile)
+            round(thumb, 12)
+            loadImage(thumb, choice[2], "Kachel", function() end)
         else
-            SOLVER_HOOK.fn = function(out) result.Text = tostring(out); result.TextColor3 = GREEN end
-            PHANTIX_TECH.solve(box.Text, "manual")
-            result.Text = "Wird gelöst…"; result.TextColor3 = DIM
+            gradient(tile, ART_A, ART_C, 90)
+            label(tile, { Size = UDim2.new(1, 0, 1, 0), TextSize = 11, TextColor3 = TEXT, Text = "Nebula", ZIndex = 7, TextXAlignment = Enum.TextXAlignment.Center })
+        end
+        local btn = new("TextButton", {
+            Name = "BgPick_" .. tostring(choice[1]),
+            Text = "",
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 1, 0),
+            ZIndex = 8,
+            AutoButtonColor = false
+        }, tile)
+        btn.Activated:Connect(function()
+            setBackground(choice, tstroke)
+        end)
+    end
+
+    task.defer(function()
+        if lay and scroll then
+            scroll.CanvasSize = UDim2.fromOffset(lay.AbsoluteContentSize.X + 16, 0)
         end
     end)
-    demoNote(page)
 end
-builders.Farm = function(page, accent)
-    pageHeader(page, "Farm", accent, "Automatische Funktionen")
-    toggleRow(page, 76, "Auto Farm", accent)
-    toggleRow(page, 120, "Auto Collect", accent)
-    toggleRow(page, 164, "Auto Rebirth", accent)
-    demoNote(page)
-end
-builders.Tools = function(page, accent)
-    pageHeader(page, "Tools", accent, "Werkzeuge")
-    local bw = (CONTENT_W - 28 - 10) / 2
-    gradButton(page, "Tool1", "Tool 1", 14, 78, bw, 44, ART_A, ART_C)
-    gradButton(page, "Tool2", "Tool 2", 24 + bw, 78, bw, 44, Color3.fromRGB(0, 120, 200), ART_B)
-    gradButton(page, "Tool3", "Tool 3", 14, 132, bw, 44, Color3.fromRGB(0, 140, 90), GREEN)
-    gradButton(page, "Tool4", "Tool 4", 24 + bw, 132, bw, 44, ART_C, ART_A)
-    demoNote(page)
-end
-builders.Logs = function(page, accent)
-    pageHeader(page, "Logs", accent, "Ereignisse")
-    local scroll = new("ScrollingFrame", { Name = "LogList", Position = UDim2.fromOffset(14, 74), Size = UDim2.new(1, -28, 0, 130),
-        BackgroundColor3 = Color3.fromRGB(5, 5, 14), BackgroundTransparency = 0.25, BorderSizePixel = 0, ScrollBarThickness = 4,
-        ScrollBarImageColor3 = accent, CanvasSize = UDim2.fromOffset(0, 8 * 22 + 8), ZIndex = 5 }, page)
-    round(scroll, 14)
-    local lines = { { "PHANTIX UI geladen.", GREEN }, { "Titel: ok", CYAN }, { "Status: Ready", GREEN },
-        { "Beispielzeile 4", DIM }, { "Beispielzeile 5", DIM }, { "Beispielzeile 6", DIM }, { "Beispielzeile 7", DIM }, { "Beispielzeile 8", DIM } }
-    for i, l in ipairs(lines) do
-        label(scroll, { Position = UDim2.fromOffset(12, 4 + (i - 1) * 22), Size = UDim2.new(1, -24, 0, 20), TextSize = 12,
-            TextColor3 = l[2], Text = "> " .. l[1] })
-    end
-    demoNote(page)
-end
-builders.Test = function(page, accent)
-    pageHeader(page, "Test", accent, "Funktionstest")
-    local c = card(page, 76, 48)
-    local result = label(c, { Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -150, 1, 0), TextSize = 12, TextColor3 = DIM, Text = "Noch nicht gestartet." })
-    gradButton(c, "TestGo", "Test starten", CONTENT_W - 28 - 120, 8, 110, 32, Color3.fromRGB(0, 120, 200), ART_B, function()
-        result.Text = "Test ok (Vorschau)."; result.TextColor3 = GREEN
+
+local builders = {}
+
+-- ── REDEEM: echte Riddle/Code Solve aus Nebula ───────────────────────────
+builders.Redeem = function(page, accent)
+    pageHeader(page, "Redeem", accent, "Riddle / Code lösen (Local DB → AI)")
+    local c = card(page, 76, 56)
+    local box = new("TextBox", {
+        Name = "CodeBox",
+        Position = UDim2.fromOffset(10, 10),
+        Size = UDim2.new(1, -128, 0, 36),
+        BackgroundColor3 = Color3.fromRGB(9, 10, 30),
+        TextSize = 14,
+        TextColor3 = TEXT,
+        PlaceholderText = "Riddle oder Code eingeben…",
+        PlaceholderColor3 = Color3.fromRGB(125, 128, 165),
+        Text = "",
+        ClearTextOnFocus = false,
+        ZIndex = 7
+    }, c)
+    typo(box, "Medium")
+    round(box, 18)
+    outline(box, accent, 1.5, 0.5)
+
+    local r = card(page, 142, 52)
+    local result = label(r, {
+        Position = UDim2.fromOffset(16, 0),
+        Size = UDim2.new(1, -32, 1, 0),
+        TextSize = 12,
+        TextColor3 = DIM,
+        Text = "Ergebnis erscheint hier.",
+        TextWrapped = true
+    })
+
+    gradButton(c, "RedeemGo", "Solve", CONTENT_W - 28 - 106, 10, 96, 36, ART_A, ART_C, function()
+        if box.Text == "" then
+            shake(box)
+            result.Text = "Bitte Text eingeben."
+            result.TextColor3 = Color3.fromRGB(255, 110, 130)
+            return
+        end
+        result.Text = "Löst…"
+        result.TextColor3 = DIM
+        task.spawn(function()
+            local okSolve, ans, src
+            if type(PHANTIX_SOLVER) == "table" and type(PHANTIX_SOLVER.solve) == "function" then
+                ans, src = PHANTIX_SOLVER.solve(box.Text, "manual")
+            elseif type(PHANTIX_TECH) == "table" and type(PHANTIX_TECH.solve) == "function" then
+                ans, src = PHANTIX_TECH.solve(box.Text, "manual")
+            else
+                ans, src = nil, "no-solver"
+            end
+            if ans then
+                result.Text = "[" .. tostring(src or "?") .. "] " .. tostring(ans)
+                result.TextColor3 = GREEN
+            else
+                result.Text = "Kein Treffer / Fehler (" .. tostring(src) .. ")"
+                result.TextColor3 = Color3.fromRGB(255, 110, 130)
+            end
+        end)
     end)
-    demoNote(page)
 end
+
+-- ── FARM / SETTINGS: echte Toggles aus Nebula Settings ───────────────────
+builders.Farm = function(page, accent)
+    pageHeader(page, "Farm", accent, "Sniper · Listener · AI (Main-Script)")
+
+    local function safeCall(tbl, method, val)
+        if type(tbl) == "table" and type(tbl[method]) == "function" then
+            pcall(tbl[method], val)
+        end
+    end
+
+    -- row helper with real callback
+    local function realToggle(y, title, initial, onChange)
+        local c = card(page, y, 36)
+        label(c, {
+            Position = UDim2.fromOffset(16, 0),
+            Size = UDim2.new(1, -90, 1, 0),
+            TextSize = 13,
+            Text = title
+        }, "SemiBold")
+        local track = new("TextButton", {
+            Name = "Toggle_" .. title,
+            Text = "",
+            AutoButtonColor = false,
+            Position = UDim2.new(1, -58, 0.5, -12),
+            Size = UDim2.fromOffset(46, 24),
+            BackgroundColor3 = initial and accent or Color3.fromRGB(45, 40, 80),
+            ZIndex = 7
+        }, c)
+        round(track, 12)
+        local knob = new("Frame", {
+            Position = UDim2.fromOffset(initial and 25 or 3, 3),
+            Size = UDim2.fromOffset(18, 18),
+            BackgroundColor3 = TEXT,
+            ZIndex = 8
+        }, track)
+        round(knob, 9)
+        local on = initial == true
+        track.Activated:Connect(function()
+            on = not on
+            tween(knob, 0.3, { Position = UDim2.fromOffset(on and 25 or 3, 3), Size = UDim2.fromOffset(22, 18) }, QUAD)
+            task.delay(0.1, function() tween(knob, 0.3, { Size = UDim2.fromOffset(18, 18) }, BACK) end)
+            tween(track, 0.25, { BackgroundColor3 = on and accent or Color3.fromRGB(45, 40, 80) }, QUAD)
+            if onChange then onChange(on) end
+        end)
+    end
+
+    realToggle(76, "SNIPE / GLOBAL MESSAGES", false, function(on)
+        safeCall(PHANTIX_SOLVER, "setListener", on)
+        safeCall(PHANTIX_SNIPER, "setEnabled", on)
+        if type(logLine) == "function" then logLine("SNIPE / GLOBAL " .. (on and "ON" or "OFF"), on and GREEN or DIM) end
+    end)
+    realToggle(118, "AI Fallback (Cloudflare)", false, function(on)
+        safeCall(PHANTIX_SOLVER, "setAi", on)
+        if type(logLine) == "function" then logLine("AI Fallback " .. (on and "ON" or "OFF"), on and GREEN or DIM) end
+    end)
+    realToggle(160, "SNIPER AUTO SUBMIT", true, function(on)
+        safeCall(PHANTIX_SNIPER, "setAutoSubmit", on)
+        if type(logLine) == "function" then logLine("Sniper AutoSubmit " .. (on and "ON" or "OFF"), on and GREEN or DIM) end
+    end)
+    realToggle(202, "SNIPER SPAM REDEEM", false, function(on)
+        safeCall(PHANTIX_SNIPER, "setSpamRedeem", on)
+        if type(logLine) == "function" then logLine("Sniper SpamRedeem " .. (on and "ON" or "OFF"), on and Color3.fromRGB(255, 180, 80) or DIM) end
+    end)
+end
+
+-- ── TOOLS: nur BG-Switcher (scrollbar, gerahmt) — keine Fake Tool 1–4 ────
+builders.Tools = function(page, accent)
+    pageHeader(page, "Tools", accent, "Hintergrund wählen")
+    addBgTiles(page)
+end
+
+-- ── LOGS: echte Console ──────────────────────────────────────────────────
+builders.Logs = function(page, accent)
+    pageHeader(page, "Logs", accent, "Solver · Sniper · System")
+    local scroll = new("ScrollingFrame", {
+        Name = "LogList",
+        Position = UDim2.fromOffset(14, 74),
+        Size = UDim2.new(1, -28, 0, 150),
+        BackgroundColor3 = Color3.fromRGB(5, 5, 14),
+        BackgroundTransparency = 0.25,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 4,
+        ScrollBarImageColor3 = accent,
+        CanvasSize = UDim2.fromOffset(0, 0),
+        ZIndex = 5
+    }, page)
+    round(scroll, 14)
+    local layout = new("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
+
+    local function refreshLogs()
+        for _, child in ipairs(scroll:GetChildren()) do
+            if child:IsA("TextLabel") then child:Destroy() end
+        end
+        local lines = (type(logLines) == "table" and logLines) or {}
+        for i, entry in ipairs(lines) do
+            local text, color = entry, DIM
+            if type(entry) == "table" then
+                text = entry.text or entry[1] or tostring(entry)
+                color = entry.color or entry[2] or DIM
+            end
+            label(scroll, {
+                Size = UDim2.new(1, -10, 0, 16),
+                TextSize = 11,
+                TextColor3 = color,
+                Text = tostring(text),
+                TextXAlignment = Enum.TextXAlignment.Left,
+                LayoutOrder = i
+            })
+        end
+        scroll.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 8)
+    end
+    task.spawn(function()
+        while scroll.Parent do
+            refreshLogs()
+            task.wait(0.7)
+        end
+    end)
+end
+
+-- ── TEST: echter Schnelltest des Solvers ─────────────────────────────────
+builders.Test = function(page, accent)
+    pageHeader(page, "Test", accent, "Schnelltest Local DB / Solver")
+    local c = card(page, 76, 56)
+    local box = new("TextBox", {
+        Name = "TestBox",
+        Position = UDim2.fromOffset(10, 10),
+        Size = UDim2.new(1, -140, 0, 36),
+        BackgroundColor3 = Color3.fromRGB(9, 10, 30),
+        TextSize = 13,
+        TextColor3 = TEXT,
+        PlaceholderText = "z.B. who is the owner",
+        PlaceholderColor3 = Color3.fromRGB(125, 128, 165),
+        Text = "",
+        ClearTextOnFocus = false,
+        ZIndex = 7
+    }, c)
+    typo(box, "Medium")
+    round(box, 18)
+    outline(box, accent, 1.5, 0.5)
+
+    local r = card(page, 142, 48)
+    local result = label(r, {
+        Position = UDim2.fromOffset(16, 0),
+        Size = UDim2.new(1, -32, 1, 0),
+        TextSize = 12,
+        TextColor3 = DIM,
+        Text = "—"
+    })
+
+    gradButton(c, "TestGo", "Test", CONTENT_W - 28 - 120, 10, 110, 36, Color3.fromRGB(0, 120, 200), ART_B, function()
+        task.spawn(function()
+            local q = box.Text ~= "" and box.Text or "who is the owner"
+            local ans, src
+            if type(PHANTIX_SOLVER) == "table" and type(PHANTIX_SOLVER.solve) == "function" then
+                ans, src = PHANTIX_SOLVER.solve(q, "test")
+            elseif type(PHANTIX_TECH) == "table" and type(PHANTIX_TECH.solve) == "function" then
+                ans, src = PHANTIX_TECH.solve(q, "test")
+            end
+            if ans then
+                result.Text = "[" .. tostring(src) .. "] " .. tostring(ans)
+                result.TextColor3 = GREEN
+            else
+                result.Text = "fail: " .. tostring(src)
+                result.TextColor3 = Color3.fromRGB(255, 110, 130)
+            end
+        end)
+    end)
+end
+
+-- ── INFO: echte Infos, kein Fake-Status ──────────────────────────────────
 builders.Info = function(page, accent)
-    pageHeader(page, "Info", accent, "Über PHANTIX")
-    local c = card(page, 74, 108)
-    local rows = { { "Version", "UI-Vorschau" }, { "Discord", "discord.gg/R6mhzMSZC" }, { "Status", "Ready" },
-        { "Hintergrund", "lädt…" } }
+    pageHeader(page, "Info", accent, "PHANTIX Final")
+    local c = card(page, 74, 130)
+    local dbCount = "?"
+    if type(PHANTIX_ENGINE) == "table" and PHANTIX_ENGINE.dbCount then
+        dbCount = tostring(PHANTIX_ENGINE.dbCount)
+    end
+    local rows = {
+        { "Version", "Final (FERTIG + Nebula Tech)" },
+        { "Discord", "discord.gg/R6mhzMSZC" },
+        { "Local DB", dbCount .. " entries" },
+        { "Hintergrund", "wähle in Tools" },
+    }
     for i, r in ipairs(rows) do
-        label(c, { Position = UDim2.fromOffset(16, 8 + (i - 1) * 24), Size = UDim2.fromOffset(110, 22), TextSize = 12, TextColor3 = DIM, Text = r[1] })
-        local v = label(c, { Position = UDim2.fromOffset(130, 8 + (i - 1) * 24), Size = UDim2.new(1, -146, 0, 22), TextSize = 13, Text = r[2] }, "SemiBold")
+        label(c, {
+            Position = UDim2.fromOffset(16, 8 + (i - 1) * 26),
+            Size = UDim2.fromOffset(110, 22),
+            TextSize = 12,
+            TextColor3 = DIM,
+            Text = r[1]
+        })
+        local v = label(c, {
+            Position = UDim2.fromOffset(130, 8 + (i - 1) * 26),
+            Size = UDim2.new(1, -146, 0, 22),
+            TextSize = 13,
+            Text = r[2]
+        }, "SemiBold")
         if r[1] == "Hintergrund" then bgStatusLabel = v end
     end
 end
+
 
 for i, info in ipairs(TABS) do
     local name, accent = info[1], info[2]
@@ -12189,70 +12512,17 @@ for i, info in ipairs(TABS) do
     pages[i] = page
 end
 
--- ── Hintergrund-Auswahl: kleine Kacheln, Antippen wechselt den Hintergrund ──
-local BG_CHOICES = {
-    { "88418350516296", "rbxassetid://88418350516296" },
-    { "74980072313771", "rbxassetid://74980072313771" },
-    { "90923178598005", "rbxassetid://90923178598005" },
-    { "Nebula", nil },
-}
-local bgSelected = nil
-local function setBackground(id, tileStroke)
-    if bgSelected then bgSelected.Transparency = 0.8 end
-    bgSelected = tileStroke
-    if tileStroke then tween(tileStroke, 0.3, { Transparency = 0 }, QUAD) end
-    if not id then
-        tween(bgImage, 0.6, { ImageTransparency = 1 }, QUAD)   -- Nebula: Foto aus, Menü-Verlauf bleibt
-        return
-    end
-    tween(bgImage, 0.35, { ImageTransparency = 1 }, QUAD)
-    task.delay(0.4, function()
-        loadImage(bgImage, id, "Hintergrund", function(ok)
-            if ok and bgImage.Parent then
-            tween(bgImage, 0.9, { ImageTransparency = ART_TRANSPARENCY }, QUAD)
-            if bgBackdrop then bgBackdrop.Image = bgImage.Image; tween(bgBackdrop, 0.9, { ImageTransparency = 0.12 }, QUAD) end
-        end
-        end)
-    end)
-end
-local function addBgTiles(page)
-    label(page, { Position = UDim2.fromOffset(16, 186), Size = UDim2.new(1, -32, 0, 16), TextSize = 11, TextColor3 = DIM, Text = "Hintergrund wählen" })
-    for i, choice in ipairs(BG_CHOICES) do
-        local x = 14 + (i - 1) * 74
-        local tile = new("Frame", { Name = "BgTile_" .. choice[1], Position = UDim2.fromOffset(x, 208), Size = UDim2.fromOffset(66, 46),
-            BackgroundColor3 = Color3.fromRGB(9, 10, 30), ClipsDescendants = true, ZIndex = 6 }, page)
-        round(tile, 10)
-        local tstroke = outline(tile, Color3.new(1, 1, 1), 2, 0.8)
-        if choice[2] then
-            local thumb = new("ImageLabel", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop,
-                ImageTransparency = 0.15, ZIndex = 6, Image = "" }, tile)
-            loadImage(thumb, choice[2], "Kachel", function() end)
-        else
-            gradient(tile, ART_A, ART_C, 90)
-            label(tile, { Size = UDim2.new(1, 0, 1, 0), TextSize = 11, TextColor3 = TEXT, Text = "Nebula", ZIndex = 7 })
-        end
-        local btn = new("TextButton", { Name = "BgPick_" .. choice[1], Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 8, AutoButtonColor = false }, tile)
-        btn.Activated:Connect(function() setBackground(choice[2], tstroke) end)
-    end
-end
 
-addBgTiles(pages[3])
+addBgTiles[3])
 current = 1
 pages[1].Visible = true
 tabLabels[1].TextColor3 = TEXT
 contentStroke.Color = TABS[1][2]
 enterPage(pages[1])
 
--- Marken-Kachel unter den Tabs
-local tag = new("Frame", { Name = "Tag", Position = UDim2.fromOffset(TAB_X, 298), Size = UDim2.fromOffset(TAB_W, 44),
-    BackgroundColor3 = CARD, BackgroundTransparency = GLASS, ZIndex = 3 }, body)
-round(tag, 22); outline(tag, ART_A, 1.5, 0.3)
-label(tag, { Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 18), TextXAlignment = Enum.TextXAlignment.Center,
-    TextSize = 14, TextColor3 = PURPLE, Text = "PHANTIX" }, "Bold")
-label(tag, { Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 14), TextXAlignment = Enum.TextXAlignment.Center,
-    TextSize = 10, TextColor3 = DIM, Text = "Nebula Luxe" })
 
--- Status + Discord unten (Pillenform)
+-- (Marken-Kachel entfernt laut Anforderung)
+
 local function bottomBox(name, x, w, color)
     local f = new("Frame", { Name = name, Position = UDim2.fromOffset(x, 298), Size = UDim2.fromOffset(w, 44),
         BackgroundColor3 = Color3.fromRGB(12, 11, 32), BackgroundTransparency = GLASS, ZIndex = 3 }, body)
@@ -12336,6 +12606,8 @@ local function reportTo(lbl)
 end
 task.spawn(function()
     local report = reportTo(bgStatusLabel)
+    -- default: sharp asset, side deco on
+    if type(setSideDecoVisible) == "function" then setSideDecoVisible(true) end
     loadImage(bgImage, BG_ID, "Hintergrund", function(ok, info)
         report(ok, info)
         if ok and bgImage.Parent then
