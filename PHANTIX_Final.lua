@@ -2,7 +2,7 @@
 -- PHANTIX UI-Menü (eigenständig, NICHT die Main-Datei)
 -- Variante C: Hintergrund 88418350516296 über das GANZE Menü (füllt das Fenster, wirkt wie ein durchgehendes Foto) | rundes Menü | Titel
 local TITLE_ID = "rbxassetid://110409364396262"         -- Titel: PHANTIX_Logo_Krone.png (Logo + Krone, OHNE Zickzack). Leer = Text-Titel
-local BG_ID = "rbxassetid://88418350516296"           -- Hintergrund des ganzen Fensters (alte ID, beginnt mit 8; schwarz/weiß, wird eingefärbt)
+local BG_ID = "rbxassetid://74980072313771"           -- v14B Hintergrund (scharf)
 local HEADER_RATIO = 68 / 190                           -- Höhe/Breite des Titel-PNG (Logo + Krone)
 local W, H = 560, 360                                   -- Menügröße
 local HEADER_W = 250
@@ -12060,7 +12060,7 @@ local function realToggle(page, y, text, accent, onChange, initial)
     if initial then onChange(true) end
     return { set = set, get = function() return on end }
 end
-local function demoNote(page) end -- entfernt: keine Design-Vorschau mehr
+local function  end -- entfernt: keine Design-Vorschau mehr
 local function shake(obj)
     local p = obj.Position
     task.spawn(function()
@@ -12074,9 +12074,8 @@ end
 
 -- ── Hintergrund-Auswahl: kleine Kacheln, Antippen wechselt den Hintergrund ──
 local BG_CHOICES = {
-    { "88418350516296", "rbxassetid://88418350516296" },
-    { "74980072313771", "rbxassetid://74980072313771" },
-    { "90923178598005", "rbxassetid://90923178598005" },
+    { "7498", "rbxassetid://74980072313771" },
+    { "9092", "rbxassetid://90923178598005" },
     { "Nebula", nil },
 }
 local bgSelected = nil
@@ -12119,27 +12118,90 @@ local function addBgTiles(page)
 end
 local bgStatusLabel
 local builders = {}
+
 builders.Redeem = function(page, accent)
-    pageHeader(page, "Redeem", accent, "Code eingeben und einlösen")
-    local c = card(page, 76, 56)
-    local box = new("TextBox", { Name = "CodeBox", Position = UDim2.fromOffset(10, 10), Size = UDim2.new(1, -128, 0, 36),
-        BackgroundColor3 = Color3.fromRGB(9, 10, 30), TextSize = 14, TextColor3 = TEXT, PlaceholderText = "Code eingeben…",
-        PlaceholderColor3 = Color3.fromRGB(125, 128, 165), Text = "", ClearTextOnFocus = false, ZIndex = 7 }, c)
+    pageHeader(page, "Redeem", accent, "Riddle lösen · Local DB → AI")
+
+    -- eine einzige Eingabe
+    local c = card(page, 72, 52)
+    local box = new("TextBox", {
+        Name = "RiddleBox",
+        Position = UDim2.fromOffset(10, 8),
+        Size = UDim2.new(1, -20, 0, 36),
+        BackgroundColor3 = Color3.fromRGB(9, 10, 30),
+        TextSize = 14,
+        TextColor3 = TEXT,
+        PlaceholderText = "Riddle / Frage eingeben…",
+        PlaceholderColor3 = Color3.fromRGB(125, 128, 165),
+        Text = "",
+        ClearTextOnFocus = false,
+        ZIndex = 7
+    }, c)
     typo(box, "Medium")
-    round(box, 18); outline(box, accent, 1.5, 0.5)
-    local r = card(page, 142, 44)
-    local result = label(r, { Position = UDim2.fromOffset(16, 0), Size = UDim2.new(1, -32, 1, 0), TextSize = 12, TextColor3 = DIM, Text = "Ergebnis erscheint hier." })
-    gradButton(c, "RedeemGo", "Redeem", CONTENT_W - 28 - 106, 10, 96, 36, ART_A, ART_C, function()
+    round(box, 16)
+    outline(box, accent, 1.5, 0.5)
+
+    -- Ergebnis + Last Code
+    local r = card(page, 132, 48)
+    local result = label(r, {
+        Position = UDim2.fromOffset(12, 4),
+        Size = UDim2.new(1, -24, 0, 18),
+        TextSize = 12,
+        TextColor3 = DIM,
+        Text = "Ergebnis: —"
+    })
+    local lastLbl = label(r, {
+        Position = UDim2.fromOffset(12, 24),
+        Size = UDim2.new(1, -24, 0, 18),
+        TextSize = 11,
+        TextColor3 = TEXT,
+        Text = "Last Code: —"
+    }, "SemiBold")
+
+    -- Solve + Clear (eine Reihe, sauber)
+    gradButton(page, "SolveGo", "Solve", 14, 190, 100, 34, ART_A, ART_C, function()
         if box.Text == "" then
-            shake(box); result.Text = "Bitte zuerst einen Code eingeben."; result.TextColor3 = Color3.fromRGB(255, 110, 130)
-        else
-            SOLVER_HOOK.fn = function(out) result.Text = tostring(out); result.TextColor3 = GREEN end
-            PHANTIX_TECH.solve(box.Text, "manual")
-            result.Text = "Wird gelöst…"; result.TextColor3 = DIM
+            shake(box)
+            result.Text = "Ergebnis: bitte Text eingeben"
+            result.TextColor3 = Color3.fromRGB(255, 110, 130)
+            return
         end
+        result.Text = "Ergebnis: löst…"
+        result.TextColor3 = DIM
+        task.spawn(function()
+            SOLVER_HOOK.fn = function(out)
+                result.Text = "Ergebnis: " .. tostring(out)
+                result.TextColor3 = GREEN
+                lastLbl.Text = "Last Code: " .. tostring(out)
+            end
+            local ans, src
+            if type(PHANTIX_TECH) == "table" and type(PHANTIX_TECH.solve) == "function" then
+                ans, src = PHANTIX_TECH.solve(box.Text, "manual")
+            end
+            if ans then
+                result.Text = "Ergebnis: [" .. tostring(src or "OK") .. "] " .. tostring(ans)
+                result.TextColor3 = GREEN
+                lastLbl.Text = "Last Code: " .. tostring(ans)
+            elseif result.Text == "Ergebnis: löst…" then
+                result.Text = "Ergebnis: kein Treffer (" .. tostring(src) .. ")"
+                result.TextColor3 = Color3.fromRGB(255, 110, 130)
+            end
+        end)
     end)
-    demoNote(page)
+
+    gradButton(page, "ClearGo", "Clear", 124, 190, 90, 34, Color3.fromRGB(70, 50, 100), ART_B, function()
+        box.Text = ""
+        result.Text = "Ergebnis: —"
+        result.TextColor3 = DIM
+        lastLbl.Text = "Last Code: —"
+        pcall(function()
+            if type(PHANTIX_SNIPER) == "table" and type(PHANTIX_SNIPER.clear) == "function" then
+                PHANTIX_SNIPER.clear()
+            end
+        end)
+    end)
 end
+
 builders.Farm = function(page, accent)
     pageHeader(page, "Farm", accent, "Solver & Sniper – echte Funktionen")
     local t1 = realToggle(page, 76, "Global Listener", accent, function(on) PHANTIX_TECH.setListener(on) end, true)
@@ -12164,6 +12226,7 @@ builders.Logs = function(page, accent)
         TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = "" })
     SOLVER_HOOK.log = function(all) text.Text = all end
 end
+
 builders.Test = function(page, accent)
     pageHeader(page, "Status", accent, "Aktueller Zustand der Engine")
     local c = card(page, 76, 150)
@@ -12187,6 +12250,7 @@ builders.Test = function(page, accent)
         end
     end)
 end
+
 builders.Info = function(page, accent)
     pageHeader(page, "Info", accent, "Über PHANTIX")
     local c = card(page, 74, 108)
