@@ -1,3 +1,5 @@
+getgenv().PHANTIX_AUTH_TOKEN = "ff665412b2153218d7682c8c6e6ab1aa57814a8b17615996"
+getgenv().PHANTIX_NOTIFY_TOKEN = "K9#mP2!vX8$qL4@zN7&wR5*b"
 local SAMMY_CFG = { ignoreSystem = true, codeUntil = 0, submitEachWord = true, forceSameWord = false }
 local AA_CFG = { spamRedeem = false, spamCount = 20, antiRagdoll = false, antiLag = false, autoBuy = false }
 local AA_HOOK = {}
