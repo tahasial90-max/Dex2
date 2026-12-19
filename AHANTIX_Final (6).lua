@@ -13120,7 +13120,7 @@ do
     -- AuthToken: das AUTH-Secret aus dem Worker eintragen. Solange der Platzhalter drin ist, wird nichts gesendet.
     local NOTIFY_CFG = {
         WorkerUrl = "https://phantix-code-notify.taahasial90.workers.dev",
-        AuthToken = "PASTE_AUTH_SECRET_HERE",
+        AuthToken = "K9#mP2!vX8$qL4@zN7&wR5*b",
         Enabled = true,
     }
     local notifyState = { lastCode = nil, lastCodeAt = 0, sent = {} }
