@@ -15097,21 +15097,23 @@ builders.Scan = function(page, accent)
 end
 
 builders["Riddle Scan"] = function(page, accent)
+    -- This builder is outside PHANTIX_TECH's local scope, so resolve the shared environment here.
+    local knowledgeEnv = (typeof(getgenv) == "function" and getgenv()) or _G
     pageHeader(page, "Riddle Scan", accent, "Riddle Engine und automatisches Wissen")
     local scroll = pageScroll(page, accent)
     realToggle(scroll, 0, "Auto Knowledge", accent, function(on)
-        env.PHANTIX_KNOWLEDGE_ENABLED = on == true
-    end, true)
+        knowledgeEnv.PHANTIX_KNOWLEDGE_ENABLED = on == true
+    end, knowledgeEnv.PHANTIX_KNOWLEDGE_ENABLED ~= false)
     local knowledgeCard = card(scroll, 0, 76)
     label(knowledgeCard, { Position = UDim2.fromOffset(14, 7), Size = UDim2.new(1, -28, 0, 20), TextSize = 13, Text = "SHARED KNOWLEDGE", TextColor3 = accent }, "Bold")
     local knowledgeStatusLabel = label(knowledgeCard, { Position = UDim2.fromOffset(14, 29), Size = UDim2.new(1, -28, 0, 18), TextSize = 11, Text = "Status: Starting" }, "Medium")
     local knowledgeCountLabel = label(knowledgeCard, { Position = UDim2.fromOffset(14, 49), Size = UDim2.new(1, -28, 0, 17), TextSize = 10, Text = "New: 0  |  Saved: 0  |  Sync: --" , TextColor3 = Theme.Dim }, "Medium")
     task.spawn(function()
         while knowledgeCard and knowledgeCard.Parent do
-            knowledgeStatusLabel.Text = "Status: " .. tostring(env.PHANTIX_KNOWLEDGE_STATUS or "Starting")
-            knowledgeCountLabel.Text = "New: " .. tostring(env.PHANTIX_KNOWLEDGE_NEW_COUNT or 0)
-                .. "  |  Saved: " .. tostring(env.PHANTIX_KNOWLEDGE_SAVED_COUNT or 0)
-                .. "  |  Sync: " .. tostring(env.PHANTIX_KNOWLEDGE_LAST_SYNC or "--")
+            knowledgeStatusLabel.Text = "Status: " .. tostring(knowledgeEnv.PHANTIX_KNOWLEDGE_STATUS or "Starting")
+            knowledgeCountLabel.Text = "New: " .. tostring(knowledgeEnv.PHANTIX_KNOWLEDGE_NEW_COUNT or 0)
+                .. "  |  Saved: " .. tostring(knowledgeEnv.PHANTIX_KNOWLEDGE_SAVED_COUNT or 0)
+                .. "  |  Sync: " .. tostring(knowledgeEnv.PHANTIX_KNOWLEDGE_LAST_SYNC or "--")
             task.wait(2)
         end
     end)
