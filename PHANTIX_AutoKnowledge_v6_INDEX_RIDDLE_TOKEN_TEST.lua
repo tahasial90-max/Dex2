@@ -100,7 +100,7 @@ local PHANTIX_VERSION = "0.4.10-source-matched-codebox"
 -- AuthToken hier NICHT veröffentlichen. Besser vor dem Start getgenv().PHANTIX_AUTH_TOKEN setzen.
 local AI_CONFIG = {
     WorkerUrl = "https://broad-term-eb1f.taahasial90.workers.dev",
-    AuthToken = "PASTE_A_NEW_ROTATED_AUTH_TOKEN_HERE",
+    AuthToken = "T4%nQ7@jB2#yM9!fV5^cH8&xZ3",
     TimeoutSeconds = 2.5,  -- Sicherheitslimit: nach 2,5 s kommt die lokale Vermutung
     MaxAttempts = 1,       -- keine 1,5-s-Wiederholungsverzögerung
     CooldownSeconds = 0,   -- unterschiedliche Rätsel dürfen sofort starten
